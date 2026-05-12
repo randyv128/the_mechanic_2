@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>The Mechanic 2 - A/B Benchmark Execution Path</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f8fafc;
+      min-height: 100vh;
+      padding: 24px;
+      color: #1e293b;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .title {
+      text-align: center;
+      margin-bottom: 8px;
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .subtitle {
+      text-align: center;
+      margin-bottom: 32px;
+      font-size: 1rem;
+      color: #64748b;
+      max-width: 700px;
+      margin-left: auto;
+      margin-right: auto;
+      line-height: 1.5;
+    }
+
+    /* Legend */
+    .legend {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      margin-bottom: 28px;
+      flex-wrap: wrap;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: #475569;
+    }
+
+    .legend-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+    }
+
+    .legend-dot.green { background: #22c55e; }
+    .legend-dot.blue { background: #3b82f6; }
+    .legend-dot.purple { background: #8b5cf6; }
+    .legend-dot.orange { background: #f59e0b; }
+    .legend-dot.red { background: #ef4444; }
+
+    /* Flow diagram */
+    .flow {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+    }
+
+    .step-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      position: relative;
+    }
+
+    .step {
+      background: white;
+      border-radius: 12px;
+      padding: 16px 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06), 0 1px 3px rgba(0,0,0,0.08);
+      border-left: 5px solid #e2e8f0;
+      min-width: 260px;
+      max-width: 380px;
+      transition: transform 0.2s;
+    }
+
+    .step:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1), 0 2px 4px rgba(0,0,0,0.08);
+    }
+
+    .step.user-input { border-left-color: #22c55e; }
+    .step.controller { border-left-color: #3b82f6; }
+    .step.service { border-left-color: #8b5cf6; }
+    .step.runner { border-left-color: #f59e0b; }
+    .step.result { border-left-color: #ef4444; }
+
+    .step-number {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 4px;
+    }
+
+    .step-number.green { color: #16a34a; }
+    .step-number.blue { color: #2563eb; }
+    .step-number.purple { color: #7c3aed; }
+    .step-number.orange { color: #d97706; }
+    .step-number.red { color: #dc2626; }
+
+    .step-title {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: #0f172a;
+    }
+
+    .step-desc {
+      font-size: 0.82rem;
+      color: #64748b;
+      line-height: 1.4;
+    }
+
+    .step-file {
+      font-size: 0.72rem;
+      color: #94a3b8;
+      margin-top: 6px;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 4px;
+      display: inline-block;
+    }
+
+    /* Arrows */
+    .arrow {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 6px 0;
+    }
+
+    .arrow-line {
+      width: 3px;
+      height: 20px;
+      background: linear-gradient(to bottom, #cbd5e1, #94a3b8);
+      border-radius: 2px;
+    }
+
+    .arrow-head {
+      width: 0;
+      height: 0;
+      border-left: 7px solid transparent;
+      border-right: 7px solid transparent;
+      border-top: 8px solid #94a3b8;
+    }
+
+    .arrow-label {
+      font-size: 0.68rem;
+      color: #94a3b8;
+      margin-top: 2px;
+      font-style: italic;
+    }
+
+    /* Parallel execution */
+    .parallel-container {
+      display: flex;
+      align-items: flex-start;
+      gap: 32px;
+      justify-content: center;
+      width: 100%;
+      position: relative;
+    }
+
+    .parallel-container::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 60%;
+      height: calc(100% + 16px);
+      border: 2px dashed #e2e8f0;
+      border-radius: 16px;
+      z-index: -1;
+    }
+
+    .parallel-label {
+      position: absolute;
+      top: -12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #f8fafc;
+      padding: 0 10px;
+      font-size: 0.72rem;
+      color: #94a3b8;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .parallel-branch {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+    }
+
+    /* Checkmarks */
+    .checkmark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #dcfce7;
+      color: #16a34a;
+      font-size: 0.7rem;
+      font-weight: bold;
+      margin-right: 6px;
+      flex-shrink: 0;
+    }
+
+    .step-title-row {
+      display: flex;
+      align-items: center;
+    }
+
+    /* Data flow badges */
+    .data-badge {
+      display: inline-block;
+      font-size: 0.68rem;
+      padding: 2px 7px;
+      border-radius: 10px;
+      margin-top: 6px;
+      font-weight: 500;
+    }
+
+    .data-badge.passes { background: #dcfce7; color: #166534; }
+    .data-badge.returns { background: #dbeafe; color: #1e40af; }
+    .data-badge.spawns { background: #fef3c7; color: #92400e; }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .parallel-container {
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+      .parallel-container::before {
+        width: 90%;
+      }
+      .step {
+        min-width: 220px;
+        max-width: 300px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1 class="title">The Mechanic 2 &mdash; A/B Benchmark Execution Path</h1>
+    <p class="subtitle">
+      How user-submitted Ruby code snippets travel through the system to produce a performance comparison with a declared winner.
+    </p>
+
+    <!-- Legend -->
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot green"></div> User Input / UI</div>
+      <div class="legend-item"><div class="legend-dot blue"></div> Controller Layer</div>
+      <div class="legend-item"><div class="legend-dot purple"></div> Service Layer</div>
+      <div class="legend-item"><div class="legend-dot orange"></div> Process Execution</div>
+      <div class="legend-item"><div class="legend-dot red"></div> Results / Output</div>
+    </div>
+
+    <!-- Flow Diagram -->
+    <div class="flow">
+
+      <!-- Step 1: User Input -->
+      <div class="step-row">
+        <div class="step user-input">
+          <div class="step-number green">Step 1 &mdash; User Input</div>
+          <div class="step-title-row"><span class="checkmark">&#10003;</span><div class="step-title">User Submits Code</div></div>
+          <div class="step-desc">User enters <strong>Code A</strong>, <strong>Code B</strong>, optional <strong>Shared Setup</strong>, and <strong>Timeout</strong> in the browser UI, then clicks "Run Benchmark".</div>
+          <div class="step-file">app/views/the_mechanic_2/benchmarks/index.html.erb</div>
+          <div class="data-badge passes">Passes: code_a, code_b, shared_setup, timeout</div>
+        </div>
+      </div>
+
+      <div class="arrow"><div class="arrow-line"></div><div class="arrow-head"></div><div class="arrow-label">POST /ask_the_mechanic_2/run</div></div>
+
+      <!-- Step 2: Controller receives -->
+      <div class="step-row">
+        <div class="step controller">
+          <div class="step-number blue">Step 2 &mdash; Request Validation</div>
+          <div class="step-title-row"><span class="checkmark">&#10003;</span><div class="step-title">BenchmarkRequest Validation</div></div>
+          <div class="step-desc">Controller creates a <strong>BenchmarkRequest</strong> object that validates: Code A & B are present, timeout is within 1&ndash;300 seconds.</div>
+          <div class="step-file">lib/the_mechanic_2/benchmark_request.rb</div>
+          <div class="data-badge passes">Validates: presence & timeout range</div>
+        </div>
+      </div>
+
+      <div class="arrow"><div class="arrow-line"></div><div class="arrow-head"></div><div class="arrow-label">if valid?</div></div>
+
+      <!-- Step 3: Security Check -->
+      <div class="step-row">
+        <div class="step controller">
+          <div class="step-number blue">Step 3 &mdash; Security Gate</div>
+          <div class="step-title-row"><span class="checkmark">&#10003;</span><div class="step-title">SecurityService Validation</div></div>
+          <div class="step-desc">Each code snippet is scanned for forbidden patterns: <strong>system calls</strong>, <strong>file I/O</strong>, <strong>network ops</strong>, <strong>DB writes</strong>, <strong>dangerous evals</strong>, and <strong>thread creation</strong>.</div>
+          <div class="step-file">lib/the_mechanic_2/security_service.rb</div>
+          <div class="data-badge passes">Blocks: exec, File.open, Net::HTTP, .save!, eval, Thread.new</div>
+        </div>
+      </div>
+
+      <div class="arrow"><div class="arrow-line"></div><div class="arrow-head"></div><div class="arrow-label">all code passes security</div></div>
+
+      <!-- Step 4: BenchmarkService -->
+      <div class="step-row">
+        <div class="step service">
+          <div class="step-number purple">Step 4 &mdash; Orchestration</div>
+          <div class="step-title-row"><span class="checkmark">&#10003;</span><div class="step-title">BenchmarkService.run()</div></div>
+          <div class="step-desc">Orchestrator receives all params. Creates a <strong>RailsRunnerService</strong> instance, then calls <code>.execute()</code> <em>twice</em> &mdash; once for Code A and once for Code B.</div>
+          <div class="step-file">lib/the_mechanic_2/benchmark_service.rb</div>
+          <div class="data-badge spawns">Spawns: 2 sequential benchmark executions</div>
+        </div>
+      </div>
+
+      <div class="arrow"><div class="arrow-line"></div><div class="arrow-head"></div><div class="arrow-label">execute(code_a) then execute(code_b)</div></div>
+
+      <!-- Step 5: Parallel Execution -->
+      <div class="step-row">
+        <div class="parallel-container">
+          <div class="parallel-label">Sequential Execution (isolated processes)</div>
+          
+          <!-- Branch A -->
+          <div class="parallel-branch">
+            <div class="step runner">
+              <div class="step-number orange">Step 5A &mdash; Code A Execution</div>
+              <div class="step-title-row"><span class="checkmark">&#10003;</span><div class="step-title">Rails Runner: Code A</div></div>
+              <div class="step-desc">
+                1. Creates temp <code>.rb</code> script with Base64-encoded code<br>
+                2. Runs <strong>Shared Setup</strong> in a shared binding<br>
+                3. Benchmarks via <code>Benchmark.ips</code> (5s run, 2s warmup)<br>
+                4. Profiles memory via <code>MemoryProfiler</code><br>
+                5. Outputs JSON: <em>ips, stddev, objects, memory_mb, execution_time</em>
+              </div>
+              <div class="step-file">lib/the_mechanic_2/rails_runner_service.rb</div>
+              <div class="data-badge returns">Returns: {ips, stddev, objects, memory_mb, execution_time}</div>
+            </div>
+          </div>
+
+          <!-- Branch B -->
+          <div class="parallel-branch">
+            <div class="step runner">
+              <div class="step-number orange">Step 5B &mdash; Code B Execution</div>
+              <div class="step-title-row"><span class="checkmark">&#10003;</span><div class="step-title">Rails Runner: Code B</div></div>
+              <div class="step-desc">
+                1. Creates temp <code>.rb</code> script with Base64-encoded code<br>
+                2. Runs <strong>Shared Setup</strong> in a shared binding<br>
+                3. Benchmarks via <code>Benchmark.ips</code> (5s run, 2s warmup)<br>
+                4. Profiles memory via <code>MemoryProfiler</code><br>
+                5. Outputs JSON: <em>ips, stddev, objects, memory_mb, execution_time</em>
+              </div>
+              <div class="step-file">lib/the_mechanic_2/rails_runner_service.rb</div>
+              <div class="data-badge returns">Returns: {ips, stddev, objects, memory_mb, execution_time}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="arrow"><div class="arrow-line"></div><div class="arrow-head"></div><div class="arrow-label">both results collected</div></div>
+
+      <!-- Step 6: Compare -->
+      <div class="step-row">
+        <div class="step service">
+          <div class="step-number purple">Step 6 &mdash; Comparison</div>
+          <div class="step-title-row"><span class="checkmark">&#10003;</span><div class="step-title">Determine Winner & Calculate Ratio</div></div>
+          <div class="step-desc">
+            Compares IPS values:<br>
+            &bull; If difference &lt; 5% &rarr; <strong>Tie</strong><br>
+            &bull; Higher IPS wins &rarr; <strong>"Code A is 2.3x faster"</strong><br>
+            Also computes performance ratio (winner_ips / loser_ips).
+          </div>
+          <div class="step-file">lib/the_mechanic_2/benchmark_service.rb#format_results</div>
+          <div class="data-badge returns">Returns: winner, ratio, metrics, summary</div>
+        </div>
+      </div>
+
+      <div class="arrow"><div class="arrow-line"></div><div class="arrow-head"></div><div class="arrow-label">JSON response</div></div>
+
+      <!-- Step 7: Results -->
+      <div class="step-row">
+        <div class="step result">
+          <div class="step-number red">Step 7 &mdash; Results Displayed</div>
+          <div class="step-title-row"><span class="checkmark">&#10003;</span><div class="step-title">UI Renders Comparison</div></div>
+          <div class="step-desc">
+            Frontend displays side-by-side cards for Code A and Code B showing: IPS, StdDev, Objects Allocated, Memory (MB), Execution Time. Winner badge is shown. Optional export to JSON or Markdown.
+          </div>
+          <div class="step-file">app/views + BenchmarkResult (export)</div>
+          <div class="data-badge returns">Exportable: JSON or Markdown via /export endpoint</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</body>
+</html>
